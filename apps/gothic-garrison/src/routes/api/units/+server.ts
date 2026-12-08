@@ -2,7 +2,7 @@ import { json, type RequestHandler } from '@sveltejs/kit';
 import { desc, eq } from 'drizzle-orm';
 import { getDb } from '$lib/server/db';
 import { units } from '$db/schema';
-import type { UnitSummary } from '$lib/unit/types';
+import { normalizeUnitDoc, toSummary, type UnitSummary } from '$lib/unit/types';
 
 // List the signed-in user's units (summaries only).
 export const GET: RequestHandler = async ({ locals }) => {
@@ -14,15 +14,17 @@ export const GET: RequestHandler = async ({ locals }) => {
     .where(eq(units.userId, locals.user.id))
     .orderBy(desc(units.updatedAt));
 
-  const summaries: UnitSummary[] = rows.map((r) => ({
-    id: r.id,
-    name: r.name,
-    nationId: r.nationId ?? null,
-    updatedAt: r.updatedAt.toISOString(),
-    members: ((r.data as any)?.members ?? []).map((m: any) => ({
-      soldierTypeId: m.soldierTypeId ?? null,
-      name: m.name as string,
-    })),
-  }));
+  // Row columns win over the jsonb copy — they're what the list is sorted by.
+  const summaries: UnitSummary[] = rows.map((r) =>
+    toSummary(
+      normalizeUnitDoc({
+        ...(r.data as object),
+        id: r.id,
+        name: r.name,
+        nationId: r.nationId ?? null,
+        updatedAt: r.updatedAt.toISOString(),
+      }),
+    ),
+  );
   return json({ units: summaries });
 };

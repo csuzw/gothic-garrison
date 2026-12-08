@@ -1,6 +1,14 @@
 @import 'tailwindcss';
 @plugin 'daisyui';
 
+/* "Twemoji Country Flags" is injected by country-flag-emoji-polyfill (root layout)
+   only on platforms that can't draw flag emoji (Windows). Its unicode-range covers
+   just the flag codepoints, so all other text falls through to the system stack. */
+@theme {
+  --font-sans: 'Twemoji Country Flags', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji',
+    'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+}
+
 /* Dark gothic — default. Warm near-black browns, antique gold, oxblood, cold steel. */
 @plugin 'daisyui/theme' {
   name: 'garrison';

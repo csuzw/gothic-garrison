@@ -158,6 +158,50 @@ export interface MemberSnapshot {
   removalReason?: string;
 }
 
+/**
+ * A player-defined nation. Lives only on the unit (nationId stays null, the name
+ * goes in nationName); the builder lets a custom unit recruit any soldier type.
+ * `flag` is an emoji or an http(s) image URL — never an upload.
+ */
+export interface CustomNation {
+  flag: string | null;
+}
+
+export const CUSTOM_NATION_NAME_MAX = 60;
+const CUSTOM_FLAG_TEXT_MAX = 16;
+
+/**
+ * Clean up user input for a custom flag. Returns the emoji, an http(s) URL, or
+ * null when empty or not a flag. Text containing letters is null (the picker
+ * treats it as an emoji search), as is anything else containing a slash —
+ * `NationFlag` treats any '/' as an image path.
+ */
+export function normalizeCustomFlag(input: string): string | null {
+  const v = input.trim();
+  if (!v) return null;
+  if (/^https?:\/\//i.test(v)) {
+    try {
+      const url = new URL(v);
+      return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
+    } catch {
+      return null;
+    }
+  }
+  if (v.includes('/')) return null;
+  // Words are an emoji search in progress, not a flag ("wolf" → pick 🐺).
+  if (/[a-z]/i.test(v)) return null;
+  return [...v].slice(0, CUSTOM_FLAG_TEXT_MAX).join('');
+}
+
+/** The flag to show for a unit: its custom flag, else its reference nation's. */
+export function unitFlag(
+  unit: { nationId: string | null; customNation?: CustomNation },
+  nations: readonly { id: string; flag: string | null }[],
+): string | null {
+  if (unit.customNation) return unit.customNation.flag;
+  return unit.nationId ? (nations.find((n) => n.id === unit.nationId)?.flag ?? null) : null;
+}
+
 export const OUTSIDE_NATION_RULE_CODE = 'outside-nation-soldier';
 export const OUTSIDE_NATION_SOLDIER_COST = 8;
 
@@ -343,6 +387,8 @@ export interface UnitDoc {
   name: string;
   nationId: string | null;
   nationName: string | null;
+  /** Set on custom-nation units (house rules: any soldier type may be recruited). */
+  customNation?: CustomNation;
   officer: OfficerSnapshot;
   members: MemberSnapshot[];
   /** Opted-in optional-rule codes, e.g. the "+8 pts outside-nation soldier". */
@@ -362,8 +408,14 @@ export interface UnitSummary {
   id: string;
   name: string;
   nationId: string | null;
+  nationName: string | null;
+  customNation?: CustomNation;
   updatedAt: string;
   members: { soldierTypeId: string | null; name: string }[];
+  /** Recruitment points spent on active soldiers (see unitSpent). */
+  spent: number;
+  /** Recruitment budget limit (see unitBudget). */
+  budget: number;
 }
 
 export function createUnitDoc(name = 'New unit'): UnitDoc {
@@ -461,7 +513,11 @@ export function toSummary(doc: UnitDoc): UnitSummary {
     id: doc.id,
     name: doc.name,
     nationId: doc.nationId,
+    nationName: doc.nationName ?? null,
+    ...(doc.customNation && { customNation: doc.customNation }),
     updatedAt: doc.updatedAt,
     members: doc.members.map((m) => ({ soldierTypeId: m.soldierTypeId, name: m.name })),
+    spent: unitSpent(doc),
+    budget: unitBudget(doc),
   };
 }

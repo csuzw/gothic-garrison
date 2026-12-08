@@ -6,6 +6,7 @@
   import AttributePicker from '$lib/components/AttributePicker.svelte';
   import EquipmentBrowser from '$lib/components/EquipmentBrowser.svelte';
   import NationFlag from '$lib/components/NationFlag.svelte';
+  import CustomNationFields from '$lib/components/CustomNationFields.svelte';
   import NameRollButtons from '$lib/components/NameRollButtons.svelte';
   import SoldierStatPopover from '$lib/components/SoldierStatPopover.svelte';
   import StatLine from '$lib/components/StatLine.svelte';
@@ -19,6 +20,7 @@
     memberSpecialPicks,
     specialUsed,
     normalizeUnitDoc,
+    normalizeCustomFlag,
     officerStats,
     effectiveStats,
     memberStats,
@@ -205,15 +207,17 @@
   const specialCatalog = $derived(equipCatalog.filter((e) => e.isSpecial));
   const soldierRef = (typeId: string | null) => data.reference.soldiers.find((s) => s.id === typeId);
 
+  const isCustomNation = $derived(!!doc?.customNation);
+  const soldierSourceEnabled = (s: (typeof data.reference.soldiers)[number]) =>
+    sourceEnabled(s.sourceCode) || (s.alsoInSourceCode != null && sourceEnabled(s.alsoInSourceCode));
+
   const available = $derived(
-    nationId === null
-      ? []
-      : data.reference.soldiers.filter(
-          (s) =>
-            s.nationIds.includes(nationId!) &&
-            (sourceEnabled(s.sourceCode) ||
-              (s.alsoInSourceCode != null && sourceEnabled(s.alsoInSourceCode))),
-        ),
+    isCustomNation
+      ? // House rules: a custom nation may recruit any soldier type from the enabled sources.
+        data.reference.soldiers.filter(soldierSourceEnabled).toSorted((a, b) => a.name.localeCompare(b.name))
+      : nationId === null
+        ? []
+        : data.reference.soldiers.filter((s) => s.nationIds.includes(nationId!) && soldierSourceEnabled(s)),
   );
   const addable = $derived(
     available.filter((s) => {
@@ -222,7 +226,28 @@
     }),
   );
 
-  const hasOutsideNationRule = $derived(doc?.optionalRules.includes(OUTSIDE_NATION_RULE_CODE) ?? false);
+  let editingCustomNation = $state(false);
+  let customNameDraft = $state('');
+  let customFlagDraft = $state('');
+
+  function startEditCustomNation() {
+    if (!doc?.customNation) return;
+    customNameDraft = doc.nationName ?? '';
+    customFlagDraft = doc.customNation.flag ?? '';
+    editingCustomNation = true;
+  }
+
+  function applyCustomNation() {
+    if (!doc?.customNation || !customNameDraft.trim()) return;
+    doc.nationName = customNameDraft.trim();
+    doc.customNation = { flag: normalizeCustomFlag(customFlagDraft) };
+    editingCustomNation = false;
+  }
+
+  // Meaningless for custom nations — every soldier is already in-nation.
+  const hasOutsideNationRule = $derived(
+    !isCustomNation && (doc?.optionalRules.includes(OUTSIDE_NATION_RULE_CODE) ?? false),
+  );
   // Rarely used, and the list is long — collapsed until the player asks for it.
   let outsideNationOpen = $state(false);
   const outsideNationMember = $derived(members.find((m) => m.isOutsideNationPick) ?? null);
@@ -580,7 +605,29 @@
 
     <div>
       <span class="mb-1 block text-sm font-medium">Nation</span>
-      {#if doc.nationName}
+      {#if doc.customNation}
+        {#if editingCustomNation}
+          <div class="space-y-3 rounded-box bg-base-200 p-3">
+            <CustomNationFields bind:name={customNameDraft} bind:flagInput={customFlagDraft} />
+            <div class="flex justify-end gap-2">
+              <button class="btn btn-ghost btn-sm" onclick={() => (editingCustomNation = false)}>Cancel</button>
+              <button
+                class="btn btn-primary btn-sm"
+                onclick={applyCustomNation}
+                aria-label="Apply custom nation"
+                disabled={!customNameDraft.trim() || (customFlagDraft.trim() !== '' && normalizeCustomFlag(customFlagDraft) === null)}
+              >Done</button>
+            </div>
+          </div>
+        {:else}
+          <div class="flex items-center gap-2 rounded-box bg-base-200 px-3 py-2.5">
+            <NationFlag flag={doc.customNation.flag} name={doc.nationName ?? ''} />
+            <span class="text-sm">{doc.nationName}</span>
+            <span class="badge badge-warning badge-sm">Custom: house rules</span>
+            <button class="btn btn-ghost btn-xs ml-auto" onclick={startEditCustomNation} aria-label="Edit custom nation">Edit</button>
+          </div>
+        {/if}
+      {:else if doc.nationName}
         {@const nat = data.reference.nations.find((n) => n.id === doc!.nationId)}
         <div class="flex items-center gap-2 rounded-box bg-base-200 px-3 py-2.5">
           <NationFlag flag={nat?.flag ?? null} name={doc.nationName} />
@@ -752,7 +799,7 @@
           Soldiers <span class="badge badge-ghost">{members.length} / {MAX_SOLDIERS}</span>
         </h2>
 
-        {#if !doc.nationId}
+        {#if !doc.nationId && !doc.customNation}
           <p class="text-sm opacity-60">Pick a nation to choose soldiers.</p>
         {:else}
           {#snippet soldierTags()}
