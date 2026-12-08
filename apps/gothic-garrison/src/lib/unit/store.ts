@@ -1,4 +1,4 @@
-import { toSummary, type UnitDoc, type UnitSummary } from './types.ts';
+import { normalizeUnitDoc, toSummary, type UnitDoc, type UnitSummary } from './types.ts';
 
 // A unit persistence backend. Two implementations share this interface so the
 // UI never forks on auth state: anonymous users persist to IndexedDB on the
@@ -54,7 +54,7 @@ export const indexedDbStore: UnitStore = {
       db.transaction(STORE).objectStore(STORE).getAll() as IDBRequest<UnitDoc[]>,
     );
     db.close();
-    return docs.map(toSummary).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    return docs.map((d) => toSummary(normalizeUnitDoc(d))).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   },
   async get(id) {
     const db = await openDb();

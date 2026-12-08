@@ -14,6 +14,7 @@
     unitBudget,
     unitSpent,
     memberPurchasedCost,
+    unitFlag,
     STAT_META,
     type UnitDoc,
     type EquipmentSnapshot,
@@ -143,9 +144,8 @@
     <a href="/units/{id}" class="link link-hover text-sm opacity-70">← Back to builder</a>
     <div class="ml-auto flex items-center gap-3">
       {#if doc.nationName}
-        {@const nat = data.reference.nations.find((n) => n.id === doc!.nationId)}
         <span class="flex items-center gap-1.5 text-sm opacity-70">
-          <NationFlag flag={nat?.flag ?? null} name={doc.nationName} />
+          <NationFlag flag={unitFlag(doc, data.reference.nations)} name={doc.nationName} />
           {doc.nationName}
         </span>
       {/if}
@@ -159,6 +159,15 @@
   </div>
 
   <h1 class="no-print mb-4 text-xl font-bold">{doc.name}</h1>
+
+  {#if doc.customNation}
+    <!-- Printed too, so opponents can see the list was built under house rules. -->
+    <p class="mb-3 flex items-center gap-1.5 text-sm" data-testid="custom-nation-note">
+      <NationFlag flag={doc.customNation.flag} name={doc.nationName ?? ''} />
+      <span>{doc.nationName}</span>
+      <span class="rounded border border-current px-1.5 text-xs font-semibold uppercase tracking-wide">Custom: house rules</span>
+    </p>
+  {/if}
 
   <div class="cards-grid grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
 

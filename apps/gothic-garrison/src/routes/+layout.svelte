@@ -7,12 +7,17 @@
   import UserMenu from '$lib/components/UserMenu.svelte';
   import VerifyEmailBanner from '$lib/components/VerifyEmailBanner.svelte';
   import { migrateAnonymousUnits } from '$lib/unit/store';
+  import { polyfillCountryFlagEmojis } from 'country-flag-emoji-polyfill';
+  // Self-hosted (bundled + precached by the service worker), not the package's CDN default.
+  import flagFontUrl from 'country-flag-emoji-polyfill/dist/TwemojiCountryFlags.woff2?url';
 
   let { children, data } = $props();
 
   let isOnline = $state(true);
 
   onMount(() => {
+    // Windows can't draw country-flag emoji (🇫🇷 shows as "FR"); load a flags-only font there.
+    polyfillCountryFlagEmojis('Twemoji Country Flags', flagFontUrl);
     isOnline = navigator.onLine;
 
     const handleOnline = async () => {

@@ -7,7 +7,8 @@ on:
 jobs:
   ci:
     name: Check, test & build
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest moved to 26.04, which Playwright 1.60 does not support.
+    runs-on: ubuntu-24.04
 
     services:
       postgres:
@@ -62,7 +63,8 @@ jobs:
 
   e2e:
     name: E2e tests (production)
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest moved to 26.04, which Playwright 1.60 does not support.
+    runs-on: ubuntu-24.04
     if: github.event_name == 'pull_request'
 
     services:

@@ -84,6 +84,19 @@
 </section>
 
 <section class="mt-8">
+  <h2 class="mb-3 text-lg font-semibold">Credits</h2>
+  <p class="text-sm opacity-70">
+    Country-flag emoji on Windows use
+    <a href="https://github.com/twitter/twemoji" target="_blank" rel="noopener noreferrer" class="link">Twemoji</a>
+    artwork © Twitter, Inc. and other contributors, licensed under
+    <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer" class="link">CC-BY 4.0</a>,
+    via <a href="https://github.com/talkjs/country-flag-emoji-polyfill" target="_blank" rel="noopener noreferrer" class="link">country-flag-emoji-polyfill</a>.
+    Emoji names from the Unicode emoji data via
+    <a href="https://github.com/muan/unicode-emoji-json" target="_blank" rel="noopener noreferrer" class="link">unicode-emoji-json</a>.
+  </p>
+</section>
+
+<section class="mt-8">
   <h2 class="mb-3 text-lg font-semibold">Reference data changelog</h2>
 
   {#if data.changelog.length === 0}

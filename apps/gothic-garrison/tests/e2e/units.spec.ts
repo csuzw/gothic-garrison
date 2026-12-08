@@ -44,6 +44,16 @@ test.describe('units', () => {
     // Shows up in the list (home)
     await page.goto('/');
     await expect(page.getByText('The Night Watch')).toBeVisible();
+    // Card shows points spent against the (+5 Recruitment) limit
+    await expect(page.getByTestId('unit-points')).toHaveText('0 / 105 pts spent');
+
+    await testInfo.attach('units-list', {
+      body: await page.screenshot({
+        path: `test-results/screenshots/units-list-points-${testInfo.project.name}.png`,
+        fullPage: true,
+      }),
+      contentType: 'image/png',
+    });
 
     // Delete with inline confirmation (no browser dialog — pendingDeleteId pattern)
     await page.getByRole('button', { name: /Delete The Night Watch/i }).click();

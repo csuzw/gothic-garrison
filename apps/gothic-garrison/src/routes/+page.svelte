@@ -4,13 +4,20 @@
   import { page } from '$app/state';
   import type { PageProps } from './$types';
   import NationFlag from '$lib/components/NationFlag.svelte';
+  import CustomNationFields from '$lib/components/CustomNationFields.svelte';
   import { getUnitStore, indexedDbStore } from '$lib/unit/store';
-  import { createUnitDoc, OUTSIDE_NATION_RULE_CODE, BASE_RECRUITMENT_BUDGET, type UnitSummary } from '$lib/unit/types';
+  import {
+    createUnitDoc,
+    normalizeCustomFlag,
+    unitFlag,
+    OUTSIDE_NATION_RULE_CODE,
+    BASE_RECRUITMENT_BUDGET,
+    type UnitSummary,
+  } from '$lib/unit/types';
 
   let { data }: PageProps = $props();
 
   const signedIn = $derived(!!page.data.user);
-  const flagByNationId = $derived(new Map(data.nations.map((n) => [n.id, n.flag])));
 
   let units = $state<UnitSummary[]>([]);
   let loading = $state(true);
@@ -20,6 +27,24 @@
 
   let pickerOpen = $state(false);
   let selectedNation = $state<{ id: string; name: string } | null>(null);
+  let customSelected = $state(false);
+  let customName = $state('');
+  let customFlagInput = $state('');
+  const customFlag = $derived(normalizeCustomFlag(customFlagInput));
+  const customValid = $derived(
+    customName.trim() !== '' && (customFlagInput.trim() === '' || customFlag !== null),
+  );
+  const canCreate = $derived(customSelected ? customValid : !!selectedNation);
+
+  function selectNation(n: { id: string; name: string } | null) {
+    selectedNation = n;
+    if (n) customSelected = false;
+  }
+
+  function toggleCustom() {
+    customSelected = !customSelected;
+    if (customSelected) selectedNation = null;
+  }
   let optionsOpen = $state(false);
   let infoNationId = $state<string | null>(null);
 
@@ -72,16 +97,21 @@
   onMount(load);
 
   async function createWithNation() {
-    if (!selectedNation) return;
+    if (!canCreate) return;
     creating = true;
     try {
       const doc = createUnitDoc();
-      doc.nationId = selectedNation.id;
-      doc.nationName = selectedNation.name;
+      if (customSelected) {
+        doc.nationName = customName.trim();
+        doc.customNation = { flag: customFlag };
+      } else {
+        doc.nationId = selectedNation!.id;
+        doc.nationName = selectedNation!.name;
+      }
       if (!allSupplementsEnabled) {
         doc.enabledSourceCodes = ['core', ...enabledSupplementCodes];
       }
-      if (allowOutsideNation) {
+      if (allowOutsideNation && !customSelected) {
         doc.optionalRules = [OUTSIDE_NATION_RULE_CODE];
       }
       if (baseBudget !== BASE_RECRUITMENT_BUDGET) {
@@ -100,7 +130,10 @@
 
   function togglePicker() {
     pickerOpen = !pickerOpen;
-    if (!pickerOpen) selectedNation = null;
+    if (!pickerOpen) {
+      selectedNation = null;
+      customSelected = false;
+    }
   }
 
   function memberTypeCounts(members: { soldierTypeId: string | null; name: string }[]) {
@@ -165,7 +198,7 @@
           <button
             class="btn btn-primary btn-sm"
             onclick={createWithNation}
-            disabled={!selectedNation || creating}
+            disabled={!canCreate || creating}
           >
             {#if creating}<span class="loading loading-spinner loading-xs"></span>{/if}
             Create
@@ -183,8 +216,8 @@
           tabindex="0"
           class="card w-full cursor-pointer text-left transition-all
             {selected ? 'bg-primary/15 ring-2 ring-primary' : 'bg-base-200 hover:bg-base-300'}"
-          onclick={() => (selectedNation = selected ? null : { id: n.id, name: n.name })}
-          onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectedNation = selected ? null : { id: n.id, name: n.name }; } }}
+          onclick={() => selectNation(selected ? null : { id: n.id, name: n.name })}
+          onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectNation(selected ? null : { id: n.id, name: n.name }); } }}
         >
           <div class="card-body gap-1.5 p-3">
             <div class="flex flex-wrap items-center gap-2">
@@ -206,6 +239,31 @@
           </div>
         </div>
       {/each}
+
+      <!-- Custom nation: player-named, any soldier type (house rules) -->
+      <div
+        role="button"
+        tabindex="0"
+        class="card w-full cursor-pointer border border-dashed text-left transition-all
+          {customSelected ? 'border-primary bg-primary/15 ring-2 ring-primary' : 'border-base-content/25 bg-base-200 hover:bg-base-300'}"
+        onclick={toggleCustom}
+        onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleCustom(); } }}
+        aria-pressed={customSelected}
+      >
+        <div class="card-body gap-1.5 p-3">
+          <div class="flex items-center gap-2">
+            <span class="text-base leading-none" aria-hidden="true">✎</span>
+            <span class="font-semibold">Custom nation</span>
+            <span class="badge badge-warning badge-sm ml-auto">house rules</span>
+          </div>
+          <p class="text-xs leading-relaxed opacity-60">Name your own nation and recruit any soldier type. Check with your opponents before playing.</p>
+        </div>
+      </div>
+      {#if customSelected}
+        <div class="col-span-full rounded-box bg-base-200 p-4">
+          <CustomNationFields bind:name={customName} bind:flagInput={customFlagInput} />
+        </div>
+      {/if}
     </div>
   </div>
   {/if}
@@ -237,11 +295,23 @@
           <div class="card-body flex-row items-center justify-between gap-3">
             <a href="/units/{u.id}" class="min-w-0 flex-1">
               <span class="flex items-center gap-1.5 truncate font-medium">
-                <NationFlag flag={u.nationId ? (flagByNationId.get(u.nationId) ?? null) : null} size="sm" />
+                <NationFlag flag={unitFlag(u, data.nations)} name={u.nationName ?? ''} size="sm" />
                 {u.name}
               </span>
+              {#if u.customNation}
+                <span class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs">
+                  <span class="opacity-60">{u.nationName}</span>
+                  <span class="badge badge-warning badge-xs">Custom: house rules</span>
+                </span>
+              {/if}
               <span class="block text-xs opacity-60">
                 Updated {dateFmt.format(new Date(u.updatedAt))}
+              </span>
+              <span
+                class="block text-xs tabular-nums {u.spent > u.budget ? 'text-error' : 'opacity-60'}"
+                data-testid="unit-points"
+              >
+                {u.spent} / {u.budget} pts spent
               </span>
               {#if u.members.length > 0}
                 {@const counts = memberTypeCounts(u.members)}
@@ -311,13 +381,15 @@
           </div>
         </div>
       {/if}
-      <div>
-        <p class="mb-2 text-xs font-medium opacity-70">Optional rules</p>
-        <label class="flex cursor-pointer items-center gap-2">
-          <input type="checkbox" class="checkbox checkbox-sm" bind:checked={allowOutsideNation} />
-          <span class="text-sm">Allow one outside-nation soldier (+8 pts)</span>
-        </label>
-      </div>
+      {#if !customSelected}
+        <div>
+          <p class="mb-2 text-xs font-medium opacity-70">Optional rules</p>
+          <label class="flex cursor-pointer items-center gap-2">
+            <input type="checkbox" class="checkbox checkbox-sm" bind:checked={allowOutsideNation} />
+            <span class="text-sm">Allow one outside-nation soldier (+8 pts)</span>
+          </label>
+        </div>
+      {/if}
       <div>
         <p class="mb-2 text-xs font-medium opacity-70">Recruitment budget</p>
         <div class="flex items-center gap-2">
